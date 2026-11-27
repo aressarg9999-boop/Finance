@@ -82,7 +82,7 @@ input,select{background:var(--card2);color:var(--tx);border:0;border-radius:14px
 @media(max-height:650px){.comp{max-height:64vh}.comp .r+.r{margin-top:6px}}
 </style></head><body>
 <div class="top">
-<h1>Учёт доходов и расходов</h1>
+<h1>Учёт финансов</h1>
 <button class="ic" id="thm" title="Тема">🌗</button>
 <button class="ic" id="set" title="Настройки">⚙</button>
 </div>
@@ -110,6 +110,16 @@ input,select{background:var(--card2);color:var(--tx);border:0;border-radius:14px
 <div class="row"><span>Тема</span><button id="sth" class="sec">Авто</button></div>
 <div class="row"><span>Бюджет на месяц (₽)</span><input type="number" id="set_bud" placeholder="0" style="width:100px;text-align:right;padding:6px"></div>
 <div class="row"><span>Регулярные операции</span><button id="btn_reg" class="sec">Настроить</button></div>
+<div style="border-top:1px solid var(--line);margin:4px 0"></div>
+<div class="row" style="flex-direction:column;align-items:flex-start;gap:6px">
+<span>Облачная синхронизация (2 телефона)</span>
+<div style="display:flex;gap:6px;width:100%">
+<input type="text" id="sync_code" placeholder="Код синхронизации" style="flex:1;text-align:center;font-weight:bold;letter-spacing:1px">
+<button id="sync_btn" style="background:var(--inc)">Войти</button>
+</div>
+<div style="font-size:11px;color:var(--mu);text-align:center;width:100%" id="sync_st">Локальный режим</div>
+</div>
+<div style="border-top:1px solid var(--line);margin:4px 0"></div>
 <div class="row"><span>Экспорт данных</span><button id="exp">Скачать JSON</button></div>
 <div class="row"><span>Импорт данных</span><button id="imp" class="sec">Выбрать файл</button></div>
 <input type="file" id="impf" accept="application/json" style="display:none">
@@ -134,13 +144,32 @@ input,select{background:var(--card2);color:var(--tx);border:0;border-radius:14px
 <button class="sv" id="rg_add" style="width:100%;margin-top:8px;padding:10px;border-radius:10px;border:0;font-weight:600;cursor:pointer">Добавить</button>
 </div>
 <div class="btns" style="margin-top:10px"><button class="cn" id="ovrc">Закрыть</button></div>
-</div></div> <script>
+</div></div> <script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-app.js";
+import { getFirestore, doc, setDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-firestore.js";
+
+const firebaseConfig = {
+  apiKey: "AIzaSyDQNZ93B5W02NxERgHeSazqC0_wlTvBf5w",
+  authDomain: "finance-app-b3c30.firebaseapp.com",
+  projectId: "finance-app-b3c30",
+  storageBucket: "finance-app-b3c30.firebasestorage.app",
+  messagingSenderId: "621034220143",
+  appId: "1:621034220143:web:9c30ba3ee9bcb553dc3b9a",
+  measurementId: "G-98CXKMEVKJ"
+};
+
+const app = initializeApp(firebaseConfig);
+const db = getFirestore(app);
+let unsub = null;
+
 var CATS=["Еда","Транспорт","Кальяны","Столовая/кафе","Заведения","Одежда, уход","Долги","Прочее"];
 var COL=["#d9aa7c","#9db8a6","#c98b6b","#dcc693","#b59a85","#cfa0a0","#a9a0c4","#a89a8c"];
 var KW={"Еда":["еда","продукт","магазин","хлеб","молок","обед","ужин","завтрак","перекус","фрукт","овощ"],"Транспорт":["такси","автоб","метро","бензин","проезд","транспорт","маршрут","парков"],"Кальяны":["кальян","табак","уголь","чаш"],"Столовая/кафе":["столов","кафе","кофе","шаурм","пицц","бургер"],"Заведения":["заведен","бар","кино","клуб","ресторан","концерт"],"Одежда, уход":["одежд","шапк","колготк","стрижк","уход","кроссов","куртк","барбер"],"Долги":["долг","кредит","займ","рассрочк"]};
 var INC=["зп","зарп","аванс","доход","подраб","прода","получ","приход","чай"];
 var TH0=["Зарплата","Аванс","Подработка","Продажа","Возврат долга","Другое"];
-var S={items:[],map:{},themes:TH0.slice(),budget:0,reg:[],lastRegCheck:""},mon,tab=1,ref=null,editId=null,etype="e";
+var S={items:[],map:{},themes:TH0.slice(),budget:0,reg:[],lastRegCheck:""},mon,tab=1,editId=null,etype="e";
+var syncCode = localStorage.getItem("fin_sync") || "";
+
 var $=function(i){return document.getElementById(i)};
 function p2(n){return n<10?"0"+n:""+n}
 function today(){var x=new Date();return x.getFullYear()+"-"+p2(x.getMonth()+1)+"-"+p2(x.getDate())}
@@ -150,9 +179,39 @@ function esc(s){return String(s==null?"":s).replace(/&/g,"&amp;").replace(/</g,"
 function money(n){return Math.round(n).toLocaleString("ru-RU")+" ₽"}
 function mname(m){return new Date(m+"-01T00:00").toLocaleDateString("ru-RU",{month:"long",year:"numeric"})}
 function dname(d){return new Date(d+"T00:00").toLocaleDateString("ru-RU",{day:"numeric",month:"long",weekday:"short"})}
-function save(){try{localStorage.setItem("fin2",JSON.stringify(S))}catch(e){}if(ref){try{ref.set(S).catch(function(){})}catch(e){}}}
+
+function save(){
+ try{localStorage.setItem("fin2",JSON.stringify(S))}catch(e){}
+ if(syncCode){ try{ setDoc(doc(db, "ledgers", syncCode), S); }catch(e){} }
+}
+
+function initSync() {
+ if(!syncCode) return;
+ $("sync_st").textContent = "Облако подключено: " + syncCode;
+ $("sync_code").value = syncCode;
+ if(unsub) unsub();
+ unsub = onSnapshot(doc(db, "ledgers", syncCode), (docSnap) => {
+   if (docSnap.exists()) {
+      var d = docSnap.data();
+      if(JSON.stringify(d) !== JSON.stringify(S)) {
+         S={items:d.items||[],map:d.map||{},themes:(d.themes||TH0),budget:d.budget||0,reg:d.reg||[],lastRegCheck:d.lastRegCheck||""};
+         render();
+      }
+   }
+ });
+}
+
+$("sync_btn").onclick = function() {
+ var val = $("sync_code").value.trim();
+ if(!val) { alert("Введите код"); return; }
+ syncCode = val;
+ localStorage.setItem("fin_sync", syncCode);
+ initSync();
+ save(); 
+ alert("Синхронизация включена! Код: " + syncCode);
+};
+
 try{var ls=JSON.parse(localStorage.getItem("fin2")||"null");if(ls&&ls.items)S={items:ls.items,map:ls.map||{},themes:(ls.themes&&ls.themes.length?ls.themes:TH0.slice()),budget:ls.budget||0,reg:ls.reg||[],lastRegCheck:ls.lastRegCheck||""}}catch(e){}
-(async function(){try{if(!window.claude)return;var u=await claude.use("user"),db=await claude.use("db");if(!u||!db)return;var id=await u.id();if(!id)return;ref=db.collection("data/users/"+id).doc("ledger2");var s=await ref.get();if(s.exists){var d=s.data();S={items:d.items||[],map:d.map||{},themes:(d.themes&&d.themes.length?d.themes:TH0.slice()),budget:d.budget||0,reg:d.reg||[],lastRegCheck:d.lastRegCheck||""};render()}else if(S.items.length)save()}catch(e){}})();
 
 function autoReg(){
  var t=today(),m=t.slice(0,7);
@@ -170,6 +229,7 @@ function autoReg(){
  if(added){save();}
 }
 autoReg();
+initSync();
 
 function words(t){return (t.toLowerCase().match(/[а-яёa-z]+/g)||[])}
 function guess(t){
@@ -183,9 +243,7 @@ function guess(t){
   for(var c in KW){if(KW[c].some(function(s){return w.indexOf(s)===0})){cat=c;found=true;break}}}
  return{a:a,n:rest?rest.charAt(0).toUpperCase()+rest.slice(1):"",inc:inc,c:cat}}
 function opts(sel,withAuto){sel.innerHTML=(withAuto?'<option value="">Категория: авто</option><option value="Доход">Доход</option>':"")+CATS.map(function(c){return'<option>'+esc(c)+'</option>'}).join("")}
-opts($("cs"),true);opts($("ec"),false);opts($("rg_c"),false);$("dt").value=today();
-
-var incMode=false,incTheme="";
+opts($("cs"),true);opts($("ec"),false);opts($("rg_c"),false);$("dt").value=today();var incMode=false,incTheme="";
 function themeOf(ws){for(var i=0;i<ws.length;i++){var w=ws[i],f=S.themes.filter(function(t){return t.toLowerCase()===w})[0];if(f)return f;if(/^(зп|зарп)/.test(w))return"Зарплата";if(/^аванс/.test(w))return"Аванс";if(/^подраб/.test(w))return"Подработка";if(/^прода/.test(w))return"Продажа"}return""}
 function plan(){var g=guess($("tx").value);if(!g)return null;var cs=$("cs").value,inc=incMode||(cs?cs==="Доход":g.inc),r={a:g.a,t:inc?"i":"e"};
  if(inc){var th=incTheme||themeOf(words(g.n))||"Другое",src=(incMode?$("src").value.trim():"")||g.n,sw=words(src);if(sw.length===1&&themeOf(sw))src="";r.c=th;r.n=src}
